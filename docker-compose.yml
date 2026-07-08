@@ -1,0 +1,100 @@
+services:
+
+  master:
+    image: postgres:15
+    container_name: master
+    restart: always
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: laundry
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - ./master/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./master/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./master/pg_hba.conf:/etc/postgresql/pg_hba.conf
+
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+
+    networks:
+      - laundry-network
+
+
+  replica:
+    image: postgres:15
+    container_name: replica
+    restart: always
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin123
+
+    ports:
+      - "5433:5432"
+    
+    volumes:
+      - replica_data:/var/lib/postgresql/data
+
+    depends_on:
+      - master
+
+    networks:
+      - laundry-network
+
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    restart: always
+
+    ports:
+      - "8080:80"
+
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+    depends_on:
+      - master
+      - replica
+
+    networks:
+      - laundry-network
+
+
+  app:
+    build: ./app
+    container_name: app
+    restart: always
+
+    ports:
+      - "8000:80"
+
+    volumes:
+      - ./app:/var/www/html
+
+    depends_on:
+      - master
+
+    networks:
+      - laundry-network
+
+
+networks:
+
+  laundry-network:
+    driver: bridge
+
+
+volumes:
+
+  replica_data:
+    external: true
